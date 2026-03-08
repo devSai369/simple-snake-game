@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SNAKE</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@700;900&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #020b0f;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Share Tech Mono', monospace;
+    overflow: hidden;
+  }
+
+  /* Animated scanlines */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,255,180,0.015) 2px,
+      rgba(0,255,180,0.015) 4px
+    );
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  /* CRT glow overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.7) 100%);
+    pointer-events: none;
+    z-index: 99;
+  }
+
+  h1 {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: 2.8rem;
+    color: #00ffb4;
+    letter-spacing: 0.3em;
+    text-shadow:
+      0 0 10px #00ffb4,
+      0 0 30px #00ffb4,
+      0 0 60px #00ffa0;
+    margin-bottom: 0.3rem;
+    animation: titlePulse 3s ease-in-out infinite;
+  }
+
+  @keyframes titlePulse {
+    0%, 100% { text-shadow: 0 0 10px #00ffb4, 0 0 30px #00ffb4, 0 0 60px #00ffa0; }
+    50% { text-shadow: 0 0 20px #00ffb4, 0 0 60px #00ffb4, 0 0 100px #00ffa0, 0 0 120px #00ff80; }
+  }
+
+  .scoreboard {
+    display: flex;
+    gap: 3rem;
+    margin-bottom: 1rem;
+    color: #00ffb4;
+    font-size: 0.85rem;
+    letter-spacing: 0.15em;
+    opacity: 0.85;
+  }
+
+  .score-label { color: #00ffb480; margin-right: 0.4rem; }
+
+  #score-val, #hi-val {
+    color: #fff;
+    font-size: 1rem;
+    text-shadow: 0 0 8px #00ffb4;
+    transition: transform 0.1s;
+  }
+
+  .score-bump { animation: bump 0.15s ease-out; }
+  @keyframes bump {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.5); color: #00ffb4; }
+    100% { transform: scale(1); }
+  }
+
+  .arena-wrap {
+    position: relative;
+  }
+
+  canvas {
+    display: block;
+    border: 1px solid #00ffb430;
+    box-shadow:
+      0 0 0 1px #00ffb420,
+      0 0 30px #00ffb420,
+      0 0 80px #00ffb410,
+      inset 0 0 30px #00ffb408;
+    image-rendering: pixelated;
+  }
+
+  /* Overlay for start / game over */
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(2,11,15,0.82);
+    backdrop-filter: blur(2px);
+    transition: opacity 0.3s;
+  }
+
+  #overlay.hidden { opacity: 0; pointer-events: none; }
+
+  #overlay-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 2rem;
+    font-weight: 900;
+    color: #00ffb4;
+    text-shadow: 0 0 20px #00ffb4, 0 0 50px #00ffa0;
+    letter-spacing: 0.2em;
+    margin-bottom: 0.5rem;
+  }
+
+  #overlay-sub {
+    color: #00ffb480;
+    font-size: 0.85rem;
+    letter-spacing: 0.2em;
+    margin-bottom: 1.5rem;
+  }
+
+  #start-btn {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 700;
+    font-size: 0.9rem;
+    letter-spacing: 0.2em;
+    color: #020b0f;
+    background: #00ffb4;
+    border: none;
+    padding: 0.7rem 2.2rem;
+    cursor: pointer;
+    clip-path: polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%);
+    box-shadow: 0 0 20px #00ffb4, 0 0 40px #00ffb460;
+    transition: transform 0.1s, box-shadow 0.1s;
+    animation: btnPulse 2s ease-in-out infinite;
+  }
+
+  @keyframes btnPulse {
+    0%, 100% { box-shadow: 0 0 20px #00ffb4, 0 0 40px #00ffb460; }
+    50% { box-shadow: 0 0 30px #00ffb4, 0 0 70px #00ffb4, 0 0 100px #00ffb440; }
+  }
+
+  #start-btn:hover { transform: scale(1.06); }
+  #start-btn:active { transform: scale(0.96); }
+
+  .hint {
+    margin-top: 2rem;
+    color: #00ffb440;
+    font-size: 0.72rem;
+    letter-spacing: 0.15em;
+  }
+
+  /* Mobile controls */
+  .dpad {
+    display: none;
+    margin-top: 1.2rem;
+    grid-template-areas:
+      '. up .'
+      'left . right'
+      '. down .';
+    grid-template-columns: repeat(3, 52px);
+    grid-template-rows: repeat(3, 52px);
+    gap: 4px;
+  }
+
+  @media (max-width: 600px), (pointer: coarse) {
+    .dpad { display: grid; }
+  }
+
+  .dpad-btn {
+    background: #00ffb415;
+    border: 1px solid #00ffb450;
+    color: #00ffb4;
+    font-size: 1.3rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    transition: background 0.1s;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+
+  .dpad-btn:active { background: #00ffb440; }
+  .dpad-btn[data-dir="up"]    { grid-area: up; }
+  .dpad-btn[data-dir="left"]  { grid-area: left; }
+  .dpad-btn[data-dir="right"] { grid-area: right; }
+  .dpad-btn[data-dir="down"]  { grid-area: down; }
+</style>
+</head>
+<body>
+
+<h1>SNAKE</h1>
+
+<div class="scoreboard">
+  <div><span class="score-label">SCORE</span><span id="score-val">0</span></div>
+  <div><span class="score-label">BEST</span><span id="hi-val">0</span></div>
+</div>
+
+<div class="arena-wrap">
+  <canvas id="c"></canvas>
+
+  <div id="overlay">
+    <div id="overlay-title">SNAKE</div>
+    <div id="overlay-sub" id="overlay-sub">USE ARROW KEYS / WASD</div>
+    <button id="start-btn">START GAME</button>
+    <div class="hint">SPACE or ENTER to restart</div>
+  </div>
+</div>
+
+<div class="dpad">
+  <button class="dpad-btn" data-dir="up">▲</button>
+  <button class="dpad-btn" data-dir="left">◀</button>
+  <button class="dpad-btn" data-dir="right">▶</button>
+  <button class="dpad-btn" data-dir="down">▼</button>
+</div>
+
+<script>
+const COLS = 22, ROWS = 22, CELL = 24;
+const W = COLS * CELL, H = ROWS * CELL;
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+canvas.width = W; canvas.height = H;
+
+const scoreEl = document.getElementById('score-val');
+const hiEl    = document.getElementById('hi-val');
+const overlay = document.getElementById('overlay');
+const oTitle  = document.getElementById('overlay-title');
+const oSub    = document.getElementById('overlay-sub');
+const startBtn= document.getElementById('start-btn');
+
+let snake, dir, nextDir, food, score, hiScore = 0;
+let particles = [], foodAnim = 0;
+let running = false, gameOver = false;
+let speed = 150, lastTick = 0, raf;
+
+// ── Init ──────────────────────────────────────────────────────────────
+function init() {
+  snake = [
+    {x:11,y:11}, {x:10,y:11}, {x:9,y:11},
+    {x:8,y:11},  {x:7,y:11}
+  ];
+  dir = {x:1,y:0};
+  nextDir = {x:1,y:0};
+  score = 0;
+  speed = 150;
+  particles = [];
+  foodAnim = 0;
+  placeFood();
+  updateScoreUI();
+  gameOver = false;
+}
+
+function placeFood() {
+  do {
+    food = {x: Math.floor(Math.random()*COLS), y: Math.floor(Math.random()*ROWS)};
+  } while (snake.some(s => s.x===food.x && s.y===food.y));
+}
+
+// ── Game loop ─────────────────────────────────────────────────────────
+function loop(ts) {
+  raf = requestAnimationFrame(loop);
+  if (!running) return;
+
+  foodAnim += 0.07;
+  updateParticles();
+  draw();
+
+  if (ts - lastTick < speed) return;
+  lastTick = ts;
+  tick();
+}
+
+function tick() {
+  dir = nextDir;
+  const head = {x:(snake[0].x+dir.x+COLS)%COLS, y:(snake[0].y+dir.y+ROWS)%ROWS};
+
+  // Self collision
+  if (snake.some(s=>s.x===head.x&&s.y===head.y)) {
+    endGame(); return;
+  }
+
+  snake.unshift(head);
+
+  if (head.x===food.x && head.y===food.y) {
+    score++;
+    speed = Math.max(60, 150 - score * 4);
+    spawnParticles(food.x, food.y);
+    placeFood();
+    updateScoreUI();
+  } else {
+    snake.pop();
+  }
+}
+
+// ── Particles ─────────────────────────────────────────────────────────
+function spawnParticles(gx, gy) {
+  const cx = gx*CELL+CELL/2, cy = gy*CELL+CELL/2;
+  for (let i=0;i<18;i++) {
+    const angle = Math.random()*Math.PI*2;
+    const spd = 1.5+Math.random()*3;
+    particles.push({
+      x:cx, y:cy,
+      vx: Math.cos(angle)*spd,
+      vy: Math.sin(angle)*spd,
+      life:1, decay:0.03+Math.random()*0.03,
+      size:2+Math.random()*3,
+      hue: 150+Math.random()*40
+    });
+  }
+}
+
+function updateParticles() {
+  particles = particles.filter(p=>{
+    p.x+=p.vx; p.y+=p.vy;
+    p.vx*=0.9; p.vy*=0.9;
+    p.life-=p.decay;
+    return p.life>0;
+  });
+}
+
+// ── Drawing ───────────────────────────────────────────────────────────
+function draw() {
+  // Background
+  ctx.fillStyle = '#020b0f';
+  ctx.fillRect(0,0,W,H);
+
+  drawGrid();
+  drawFood();
+  drawParticles();
+  drawSnake();
+}
+
+function drawGrid() {
+  ctx.strokeStyle = 'rgba(0,255,180,0.04)';
+  ctx.lineWidth = 0.5;
+  for (let x=0;x<=COLS;x++) {
+    ctx.beginPath(); ctx.moveTo(x*CELL,0); ctx.lineTo(x*CELL,H); ctx.stroke();
+  }
+  for (let y=0;y<=ROWS;y++) {
+    ctx.beginPath(); ctx.moveTo(0,y*CELL); ctx.lineTo(W,y*CELL); ctx.stroke();
+  }
+}
+
+function drawFood() {
+  const cx = food.x*CELL+CELL/2, cy = food.y*CELL+CELL/2;
+  const pulse = Math.sin(foodAnim)*0.25+0.75;
+  const r = (CELL/2-3)*pulse;
+
+  // Outer glow
+  const grd = ctx.createRadialGradient(cx,cy,0,cx,cy,r*2.5);
+  grd.addColorStop(0,'rgba(255,80,120,0.4)');
+  grd.addColorStop(1,'rgba(255,80,120,0)');
+  ctx.fillStyle = grd;
+  ctx.beginPath(); ctx.arc(cx,cy,r*2.5,0,Math.PI*2); ctx.fill();
+
+  // Core
+  ctx.save();
+  ctx.shadowColor = '#ff5078';
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = '#ff5078';
+  ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fill();
+
+  // Shine
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.beginPath(); ctx.arc(cx-r*0.25,cy-r*0.25,r*0.3,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function drawSnake() {
+  const len = snake.length;
+  for (let i=len-1;i>=0;i--) {
+    const s = snake[i];
+    const t = i/len;
+    const isHead = i===0;
+    const px = s.x*CELL, py = s.y*CELL;
+    const pad = isHead ? 1 : 2;
+    const sz = CELL-pad*2;
+
+    // Color gradient body: bright head → dim tail
+    const brightness = isHead ? 1 : 0.45+0.55*(1-t);
+    const alpha = isHead ? 1 : 0.7+0.3*(1-t);
+
+    ctx.save();
+    ctx.shadowColor = `rgba(0,255,180,${isHead?0.9:0.3})`;
+    ctx.shadowBlur = isHead ? 20 : 8;
+
+    // Body segment
+    const r2 = isHead ? 5 : 3;
+    roundRect(ctx, px+pad, py+pad, sz, sz, r2);
+    ctx.fillStyle = `rgba(${Math.round(0+brightness*0)},${Math.round(200*brightness)},${Math.round(140*brightness)},${alpha})`;
+
+    // Inner highlight
+    ctx.fill();
+
+    // Gloss overlay
+    ctx.fillStyle = `rgba(255,255,255,${isHead?0.18:0.06})`;
+    roundRect(ctx, px+pad+2, py+pad+2, sz*0.55, sz*0.4, 2);
+    ctx.fill();
+
+    ctx.restore();
+
+    // Eyes on head
+    if (isHead) drawEyes(s);
+  }
+}
+
+function drawEyes(head) {
+  const cx = head.x*CELL+CELL/2, cy = head.y*CELL+CELL/2;
+  const d = dir;
+  const perp = {x:-d.y, y:d.x};
+  const off = 4;
+  const fwd = 3;
+
+  const e1 = {x:cx+perp.x*off+d.x*fwd, y:cy+perp.y*off+d.y*fwd};
+  const e2 = {x:cx-perp.x*off+d.x*fwd, y:cy-perp.y*off+d.y*fwd};
+
+  ctx.save();
+  ctx.shadowColor = '#fff';
+  ctx.shadowBlur = 6;
+  [e1,e2].forEach(e=>{
+    ctx.fillStyle='#fff';
+    ctx.beginPath(); ctx.arc(e.x,e.y,2.5,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#020b0f';
+    ctx.beginPath(); ctx.arc(e.x+d.x*0.8,e.y+d.y*0.8,1.2,0,Math.PI*2); ctx.fill();
+  });
+  ctx.restore();
+}
+
+function drawParticles() {
+  particles.forEach(p=>{
+    ctx.save();
+    ctx.globalAlpha = p.life;
+    ctx.shadowColor = `hsl(${p.hue},100%,65%)`;
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = `hsl(${p.hue},100%,70%)`;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.size*p.life,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  });
+}
+
+function roundRect(ctx,x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.lineTo(x+w-r,y); ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r); ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r); ctx.quadraticCurveTo(x,y,x+r,y);
+  ctx.closePath();
+}
+
+// ── UI ────────────────────────────────────────────────────────────────
+function updateScoreUI() {
+  scoreEl.textContent = score;
+  hiScore = Math.max(hiScore,score);
+  hiEl.textContent = hiScore;
+  scoreEl.classList.remove('score-bump');
+  void scoreEl.offsetWidth;
+  scoreEl.classList.add('score-bump');
+}
+
+function startGame() {
+  init();
+  running = true;
+  overlay.classList.add('hidden');
+}
+
+function endGame() {
+  running = false;
+  gameOver = true;
+  hiScore = Math.max(hiScore,score);
+  hiEl.textContent = hiScore;
+  oTitle.textContent = 'GAME OVER';
+  oSub.textContent = `SCORE: ${score}`;
+  startBtn.textContent = 'PLAY AGAIN';
+  overlay.classList.remove('hidden');
+}
+
+// ── Input ─────────────────────────────────────────────────────────────
+const keyMap = {
+  ArrowUp:{x:0,y:-1}, ArrowDown:{x:0,y:1},
+  ArrowLeft:{x:-1,y:0}, ArrowRight:{x:1,y:0},
+  w:{x:0,y:-1}, s:{x:0,y:1}, a:{x:-1,y:0}, d:{x:1,y:0},
+  W:{x:0,y:-1}, S:{x:0,y:1}, A:{x:-1,y:0}, D:{x:1,y:0},
+};
+
+window.addEventListener('keydown',e=>{
+  if((e.key===' '||e.key==='Enter') && (!running||gameOver)){ startGame(); return; }
+  const d = keyMap[e.key];
+  if(d){
+    e.preventDefault();
+    if(!(d.x===-dir.x&&d.y===-dir.y)) nextDir=d;
+  }
+});
+
+document.querySelectorAll('.dpad-btn').forEach(btn=>{
+  const dirMap = {up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
+  const press = ()=>{
+    if(!running&&!gameOver){ startGame(); return; }
+    const d = dirMap[btn.dataset.dir];
+    if(d&&!(d.x===-dir.x&&d.y===-dir.y)) nextDir=d;
+  };
+  btn.addEventListener('touchstart',e=>{e.preventDefault();press();},{passive:false});
+  btn.addEventListener('mousedown',press);
+});
+
+startBtn.addEventListener('click', startGame);
+
+// ── Boot ──────────────────────────────────────────────────────────────
+// Draw static board before game starts
+ctx.fillStyle='#020b0f'; ctx.fillRect(0,0,W,H);
+drawGrid();
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
